@@ -31,6 +31,7 @@
 </style>
 </head>
 <body>
+    <input type="hidden" id="paymentCsrf" value="<c:out value='${PAYMENT_CSRF}'/>">
 	<div class="mxw700 w3-content w3-center">
 <c:if test="${not empty SID}">
 	<button class="w3-right-align mg0 w3-right mg0 pdAll0 w3-button mgt10 member" id="obtn">로그아웃</button>
@@ -82,7 +83,7 @@
 		<div class="w3-col m4">
 			<div class="w3-col m9 w3-border-right"><h5>${data.oodate}</h5></div>
 			<div class="w3-col m3" >
-				<input type="button" style="margin-top: 10px;" value="환불" id="rbtn">
+				<input type="button" style="margin-top: 10px;" value="환불" class="refund-order" data-merchant-uid="<c:out value='${data.ono}'/>">
 			</div>
 		</div>
 	</div>

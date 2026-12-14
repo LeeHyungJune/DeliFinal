@@ -69,7 +69,7 @@ body {
 		<form method="POST" action="/deli/payment/InsertInfo.dlv" id="frm" name="frm">
 			<input type="hidden" id="ono" name="ono" value="${MUID}">
 			<input type="hidden" id="tel" name="tel" value="${MPO.tel}">
-			<input type="hidden" id="token" name="token" value="${TK}">
+			<input type="hidden" id="paymentCsrf" name="csrf" value="<c:out value='${PAYMENT_CSRF}'/>">
 			<input type="hidden" id="imp_uid" name="imp_uid" value="${UID}">
 			<input type="hidden" id="merchant_uid" name="merchant_uid" value="${MUID}">
 		<div style="margin-top: 60px;">
@@ -83,12 +83,12 @@ body {
 				<h4 class="w3-center w3-col">식당 이름 : <span id="rsname">${PO.rname}</span></h4><br><br>
 			</div>
 			<div class="w3-col w3-border-bottom mgl10" align="left">
-				<h4 class="w3-left w3-col">배달 장소 : <span id="addr">${PO.pickup}</span></h4>
+				<h4 class="w3-left w3-col">배달 장소 : <span id="addr"><c:out value='${PO.pickup}'/></span></h4>
 			</div>
 			<div class="w3-col w3-border-bottom" align="left" >
 				<h4 class="mgl10">${SID} 님이 선택하신 메뉴</h4>
 				<h4 class="mgl10">${PO.amname} : ${PO.myprice}</h4>
-				<h4 class="mgl10">요청 사항 : ${RQ}</h4>
+				<h4 class="mgl10">요청 사항 : <c:out value='${RQ}'/></h4>
 				<h4 class="mgl10">가격 : <span >${PO.myprice}</span></h4>
 			</div>
 <c:forEach var="data" items="${MENU}" varStatus="status"  >

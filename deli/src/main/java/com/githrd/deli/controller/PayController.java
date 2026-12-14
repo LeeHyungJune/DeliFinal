@@ -6,6 +6,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.math.BigDecimal;
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.slf4j.*;
 
 import javax.servlet.http.HttpServletRequest;
@@ -49,14 +53,56 @@ public class PayController {
 	YonghyunDao yDao;
 	@Autowired
 	PayService paSrvc;
-	@Autowired
-	
-	
-	
 	private static final Logger payLog = LoggerFactory.getLogger(PayController.class);
 	private static final Logger PayLog = LoggerFactory.getLogger("payLog");
 	
 	public IamportClient api;
+
+    private static final String PENDING = "DELI_PENDING_PAYMENT";
+    private static final String CSRF = "DELI_PAYMENT_CSRF";
+
+    private static final class PendingPayment {
+        final String sid;
+        final String merchantUid = "merchant_" + UUID.randomUUID().toString();
+        final PayVO order;
+        final int deliveryFee;
+        String impUid;
+        String payMethod;
+
+        PendingPayment(String sid, PayVO order, int deliveryFee) {
+            this.sid = sid;
+            this.order = order;
+            this.deliveryFee = deliveryFee;
+        }
+    }
+
+    private String csrfToken(HttpSession session) {
+        synchronized (session) {
+            String token = (String) session.getAttribute(CSRF);
+            if (token == null) {
+                token = UUID.randomUUID().toString();
+                session.setAttribute(CSRF, token);
+            }
+            return token;
+        }
+    }
+
+    private boolean validCsrf(HttpSession session, String token) {
+        Object expected = session.getAttribute(CSRF);
+        return expected != null && expected.equals(token);
+    }
+
+    private PendingPayment pending(HttpSession session, String merchantUid) {
+        PendingPayment attempt = (PendingPayment) session.getAttribute(PENDING);
+        Object sid = session.getAttribute("SID");
+        return attempt != null && attempt.sid.equals(sid)
+            && attempt.merchantUid.equals(merchantUid) ? attempt : null;
+    }
+
+    private ModelAndView reject(ModelAndView mv) {
+        mv.setViewName("redirect:/");
+        return mv;
+    }
 	//	실험 페이지
 	/*
 	@RequestMapping("payPay.dlv")
@@ -158,182 +204,178 @@ public class PayController {
 	}
 	*/
 	
-	//	결제전 페이지 폼 보기 처리함수
-	@RequestMapping("beforePay.dlv")
-	public ModelAndView beforePay(ModelAndView mv, HttpSession session, PayVO paVO, YonghyunVO yVO, HttpServletRequest req) {
-		
-		String sid = (String) session.getAttribute("SID");
-		paVO = paDao.selPays(paVO);
-		String mname = (String)req.getParameter("1mname");
-		String pickup = (String) req.getParameter("pickup");
-		int mtprice = Integer.parseInt(req.getParameter("1price"));
-		
-		paVO.setAmname(mname);
-		paVO.setMyprice(mtprice);		
-		paVO.setPickup(pickup);
-		int cnt = paDao.abnoCnt(paVO.getBno());
-		
-		int delpay = (paVO.getDelpay() != 0) ? paVO.getDelpay() / cnt : 0;
-		paVO.setMtprice(mtprice + delpay);
-		
-		List<YonghyunVO> mVO = yDao.getMenu(yVO);
-		List<YonghyunVO> kVO = yDao.selRegimem(yVO);
-		
-		int aprice = 0;
-		for(int i = 0 ; i < mVO.size() ; i ++) {
-			int count = cnt;
-			if(count > 1) {
-				aprice = aprice + mVO.get(i).getMprice();
-			} 
-			count = count - 1;
-			if(count == 1) { 
-				break;
-			}
-		}
-		
-		aprice = aprice + paVO.getMyprice();
-		
-		MembVO membVO = paDao.selMinfo(sid);
-		mv.addObject("DLP", delpay);
-		mv.addObject("PO", paVO);
-		mv.addObject("MPO", membVO);
-		mv.addObject("MENU", mVO);
-		mv.addObject("MEMBER", kVO);		
-		mv.addObject("APRICE", aprice);
-		mv.setViewName("payment/beforePay");
-		
-		return mv;
-	}
-	
-	//	결제 정보 확인 -> 오류 발생 시 환불 조치 실행
-	@RequestMapping("complete.dlv")
-	@ResponseBody
-	public Map paymentComplete(@RequestParam("imp_uid")String imp_uid, String merchant_uid) {
-		String token = paSrvc.getImportToken();
-		Map result = new HashMap<String, String>();
-		result.put("token", token);
-		result.put("imp_uid", imp_uid);
-		result.put("merchant_uid", merchant_uid);
-		try {
-			String smount = paSrvc.getAmount(token, merchant_uid);
-			paSrvc.setHackCheck(smount, merchant_uid, token);
-			result.put("result", "y");
-			// paSrvc.cancelPayment(token, imp_uid);
-		} catch (Exception e) {
-			e.printStackTrace();
-			result.put("result", "n"); 
-		}
-		// System.out.println("token : " + token);
-		return result;
-	}
-	
-	//	환불 절차
-	@RequestMapping("cancelPay.dlv")
-	@ResponseBody
-	public int cancelPay(String merchant_uid) {
-		String token = paSrvc.getImportToken();
-		// System.out.println("token : " + token);
-		int cnt = paSrvc.cancelPayment(token, merchant_uid);
-		return cnt;
-		
-	}
-	
-	//	token 없어도 실행되는 거 확인
-	
-	@RequestMapping("canCelPay.dlv")
-	@ResponseBody
-	public int canCelPay(String merchant_uid) {
-		String token = paSrvc.getImportToken();
-		int cnt = paSrvc.cancelPayment(token, merchant_uid);
-		String ono = merchant_uid;
-		paSrvc.delAllM(ono);
-		
-		return cnt;
-		
-	}
-	
-	/*
-	@RequestMapping("payProc.dlv")
-	@ResponseBody
-	public Map payProc(HttpSession session, PayVO paVO, YonghyunVO yVO) {
-		
-		Map result = new HashMap<String, String>();
-		
-		try {
-			paSrvc.insertAllM(paVO);
-			result.put("result", "y");
-		} catch (Exception e) {
-			result.put("result", "n");
-		}
-		return result;
-	}
-	*/
-	//	결제 후 페이지 폼보기 처리 함수
-	@RequestMapping("afterPay.dlv")
-	public ModelAndView afterPay(ModelAndView mv, HttpSession session, PayVO paVO, YonghyunVO yVO, HttpServletRequest req, RedirectView rv, MembVO membVO) {
-		
-		Map result = new HashMap<String, String>();
+    // Create a quote on the server for the existing single-menu payment flow.
+    @RequestMapping("beforePay.dlv")
+    public ModelAndView beforePay(ModelAndView mv, HttpSession session, PayVO paVO, YonghyunVO yVO, HttpServletRequest req) {
+        String sid = (String) session.getAttribute("SID");
+        if (sid == null) return reject(mv);
+        MembVO member = paDao.selMinfo(sid);
+        PayVO board = new PayVO();
+        board.setBno(paVO.getBno());
+        paVO = paDao.selPays(board);
+        String menu = req.getParameter("1mname");
+        if (member == null || paVO == null || menu == null || menu.trim().isEmpty()) return reject(mv);
+        Integer price = paDao.findMenuPrice(paVO.getRestno(), menu);
+        int count = paDao.abnoCnt(paVO.getBno());
+        if (price == null || price <= 0 || count <= 0 || paVO.getDelpay() < 0) return reject(mv);
 
-		String sid = (String) session.getAttribute("SID");
-		String pickup = (String) req.getParameter("addr");
-		membVO = paDao.selMinfo(sid);
-		paVO = paDao.selPays(paVO);
-		String amname = (String) req.getParameter("mname1");
-		// String mmprice = (String)req.getParameter("price1");
-		String imp_uid = (String)req.getParameter("imp_uid");
-		String merchant_uid = (String)req.getParameter("merchant_uid");
-		String token = (String)req.getParameter("token");
-		String rq = (String)req.getParameter("rq");
-		// System.out.println(token);
-		int mtprice = Integer.parseInt(req.getParameter("price1"));
-		
-		paVO.setAmname(amname);
-		paVO.setMyprice(mtprice);
-		paVO.setPickup(pickup);
-		
-		int cnt = paDao.abnoCnt(paVO.getBno());
-		
-		int delpay = (paVO.getDelpay() != 0) ? paVO.getDelpay() / cnt : 0;
-		
-		List<YonghyunVO> mVO = yDao.getMenu(yVO);
-		
-		List<YonghyunVO> kVO = yDao.selRegimem(yVO);
-		paVO.setOno((String)req.getParameter("merchant_uid"));
-		paVO.setMtprice(mtprice + delpay);
-		paVO.setRno(paVO.getRestno());
-		paVO.setOprice(paVO.getMtprice());
-		paVO.setOlmenu(amname);
-		paVO.setMno(membVO.getMno());
-		paVO.setPaym((String)req.getParameter("paym"));
-		paVO.setRequest(rq);
-		//	각 메뉴 이름 및 가격, 수량(후에 수정 필요)
-		paVO.setOmenu(amname);
-		paVO.setOmprice(paVO.getMtprice());
-		
-		
-		try {
-			paSrvc.insertAllM(paVO);
-			payLog.info(membVO.getId() + " 님이 "+ amname +" 주문을 완료했습니다.");
-		} catch (Exception e) {
-			e.printStackTrace();
-			mv.setViewName("payment/beforePay");
-			return mv;
-		}
-		membVO.setResult("OK");
-		mv.addObject("RQ", rq);
-		mv.addObject("PO", paVO);
-		mv.addObject("MPO", membVO);
-		mv.addObject("MENU", mVO);
-		mv.addObject("MEMBER", kVO);
-		mv.addObject("DLP", delpay);
-		mv.addObject("UID", imp_uid);
-		mv.addObject("MUID", merchant_uid);
-		mv.addObject("TK", token);
-		
-		mv.setViewName("payment/afterPay");
-		return mv;
-	}
-	
+        yVO = new YonghyunVO();
+        yVO.setBno(paVO.getBno());
+        List<YonghyunVO> menuList = yDao.getMenu(yVO);
+        List<YonghyunVO> members = yDao.selRegimem(yVO);
+        // The legacy group-menu query lists restaurant menus, not committed selections.
+        // Preserve the existing group display; do not treat it as an authoritative group total.
+        int groupDisplay = price;
+        for (int i = 0; i < menuList.size() && i < count - 1; i++) {
+            groupDisplay = Math.addExact(groupDisplay, menuList.get(i).getMprice());
+        }
+
+        int deliveryFee = paVO.getDelpay() / count;
+        paVO.setAmname(menu);
+        paVO.setMyprice(price);
+        paVO.setPickup(req.getParameter("pickup"));
+        paVO.setMtprice(Math.addExact(price, deliveryFee));
+        paVO.setMno(member.getMno());
+        PendingPayment attempt = new PendingPayment(sid, paVO, deliveryFee);
+
+        synchronized (session) {
+            PendingPayment previous = (PendingPayment) session.getAttribute(PENDING);
+            // Do not replace a verified but not yet persisted payment.
+            if (previous != null && previous.sid.equals(sid) && previous.impUid != null) return reject(mv);
+            session.setAttribute(PENDING, attempt);
+        }
+        mv.addObject("DLP", deliveryFee);
+        mv.addObject("PO", paVO);
+        mv.addObject("MPO", member);
+        mv.addObject("MENU", menuList);
+        mv.addObject("MEMBER", members);
+        mv.addObject("APRICE", groupDisplay);
+        mv.addObject("PAYMENT_MERCHANT_UID", attempt.merchantUid);
+        mv.addObject("PAYMENT_CSRF", csrfToken(session));
+        mv.addObject("IAMPORT_STORE_ID", System.getenv("IAMPORT_STORE_ID"));
+        mv.setViewName("payment/beforePay");
+        return mv;
+    }
+
+    @RequestMapping(value = "prepare.dlv", method = RequestMethod.POST)
+    @ResponseBody
+    public Map<String, String> preparePayment(HttpSession session, String merchant_uid, String csrf) {
+        Map<String, String> result = new HashMap<String, String>();
+        result.put("result", "n");
+        synchronized (session) {
+            PendingPayment attempt = pending(session, merchant_uid);
+            if (!validCsrf(session, csrf) || attempt == null || attempt.impUid != null) return result;
+            try {
+                String token = paSrvc.getImportToken();
+                paSrvc.setHackCheck(Integer.toString(attempt.order.getMtprice()), merchant_uid, token);
+                result.put("result", "y");
+            } catch (RuntimeException e) {
+                payLog.warn("Payment preparation failed");
+            }
+        }
+        return result;
+    }
+
+    @RequestMapping(value = "complete.dlv", method = RequestMethod.POST)
+    @ResponseBody
+    public Map<String, String> paymentComplete(HttpSession session, String imp_uid, String merchant_uid, String csrf) {
+        Map<String, String> result = new HashMap<String, String>();
+        result.put("result", "n");
+        synchronized (session) {
+            PendingPayment attempt = pending(session, merchant_uid);
+            if (!validCsrf(session, csrf) || attempt == null || imp_uid == null || imp_uid.isEmpty()) return result;
+            if (attempt.impUid != null) {
+                if (attempt.impUid.equals(imp_uid)) result.put("result", "y");
+                return result;
+            }
+            try {
+                JsonNode payment = paSrvc.getPaidPayment(paSrvc.getImportToken(), merchant_uid);
+                JsonNode amount = payment.path("amount");
+                if (!imp_uid.equals(payment.path("imp_uid").asText()) || !amount.isNumber()
+                    || amount.decimalValue().compareTo(BigDecimal.valueOf(attempt.order.getMtprice())) != 0
+                    || !"KRW".equalsIgnoreCase(payment.path("currency").asText())
+                    || payment.path("pay_method").asText().isEmpty()) {
+                    return result;
+                }
+                attempt.impUid = imp_uid;
+                attempt.payMethod = payment.path("pay_method").asText();
+                result.put("result", "y");
+            } catch (RuntimeException e) {
+                payLog.warn("Payment verification failed");
+            }
+        }
+        return result;
+    }
+
+    @RequestMapping(value = {"cancelPay.dlv", "canCelPay.dlv"}, method = RequestMethod.POST)
+    @ResponseBody
+    public int cancelPay(HttpSession session, String merchant_uid, String csrf) {
+        String sid = (String) session.getAttribute("SID");
+        if (sid == null || !validCsrf(session, csrf)) return -1;
+        MembVO member = paDao.selMinfo(sid);
+        if (member == null) return -1;
+        try {
+            return paSrvc.cancelOwnedOrder(merchant_uid, member.getMno());
+        } catch (RuntimeException e) {
+            payLog.warn("Cancellation failed or requires reconciliation");
+            return -1;
+        }
+    }
+
+    @RequestMapping(value = "afterPay.dlv", method = RequestMethod.POST)
+    public ModelAndView afterPay(ModelAndView mv, HttpSession session, HttpServletRequest req) {
+        synchronized (session) {
+            PendingPayment attempt = pending(session, req.getParameter("merchant_uid"));
+            if (!validCsrf(session, req.getParameter("csrf")) || attempt == null || attempt.impUid == null
+                    || !attempt.impUid.equals(req.getParameter("imp_uid"))) return reject(mv);
+
+            PayVO order = attempt.order;
+            MembVO member = paDao.selMinfo(attempt.sid);
+            if (member == null || member.getMno() != order.getMno()) return reject(mv);
+            order.setOno(attempt.merchantUid);
+            order.setRno(order.getRestno());
+            order.setOprice(order.getMtprice());
+            order.setOlmenu(order.getAmname());
+            order.setPaym(attempt.payMethod);
+            order.setRequest(req.getParameter("rq"));
+            order.setOmenu(order.getAmname());
+            order.setOmprice(order.getMyprice());
+            order.setQuantity(1);
+
+            YonghyunVO yVO = new YonghyunVO();
+            yVO.setBno(order.getBno());
+            List<YonghyunVO> menuList = yDao.getMenu(yVO);
+            List<YonghyunVO> members = yDao.selRegimem(yVO);
+            try {
+                // Recheck provider state before persisting a verified payment.
+                JsonNode payment = paSrvc.getPaidPayment(paSrvc.getImportToken(), attempt.merchantUid);
+                JsonNode amount = payment.path("amount");
+                if (!attempt.impUid.equals(payment.path("imp_uid").asText()) || !amount.isNumber()
+                    || amount.decimalValue().compareTo(BigDecimal.valueOf(order.getMtprice())) != 0
+                    || !"KRW".equalsIgnoreCase(payment.path("currency").asText())) return reject(mv);
+                paSrvc.insertAllM(order);
+            } catch (RuntimeException e) {
+                payLog.warn("Order persistence failed; payment requires reconciliation");
+                return reject(mv);
+            }
+
+            // One successful persistence per pending session payment.
+            session.removeAttribute(PENDING);
+            member.setResult("OK");
+            mv.addObject("RQ", order.getRequest());
+            mv.addObject("PO", order);
+            mv.addObject("MPO", member);
+            mv.addObject("MENU", menuList);
+            mv.addObject("MEMBER", members);
+            mv.addObject("DLP", attempt.deliveryFee);
+            mv.addObject("UID", attempt.impUid);
+            mv.addObject("MUID", attempt.merchantUid);
+            mv.addObject("PAYMENT_CSRF", csrfToken(session));
+            mv.setViewName("payment/afterPay");
+            return mv;
+        }
+    }
+
 	//	주문 내역 조회 폼보기 함수
 	@RequestMapping("orderHistory.dlv")
 	public ModelAndView orderHistory(ModelAndView mv, HttpSession session, RedirectView rv, PayVO paVO, PageUtil page) {
@@ -353,6 +395,7 @@ public class PayController {
 		List<PayVO> list = paDao.selOdH(paVO);
 
 		mv.addObject("LIST", list);
+        mv.addObject("PAYMENT_CSRF", csrfToken(session));
 		
 		mv.setViewName("payment/orderHistory");
 		

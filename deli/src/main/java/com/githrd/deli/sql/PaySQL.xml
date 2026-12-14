@@ -230,4 +230,16 @@
 	                )
 	</select>
 	-->
+    <!-- Authoritative single-menu price for the existing one-menu checkout. -->
+    <select id="findMenuPrice" parameterType="map" resultType="int">
+        SELECT mprice FROM menu
+        WHERE rno = #{rno} AND mname = #{mname} AND isshow = 'Y'
+    </select>
+
+    <!-- Lock the active order belonging to the authenticated member. -->
+    <select id="lockOwnedOrder" parameterType="map" resultType="string">
+        SELECT ono FROM ordertask
+        WHERE ono = #{ono} AND mno = #{mno} AND isshow = 'Y'
+        FOR UPDATE
+    </select>
 </mapper>

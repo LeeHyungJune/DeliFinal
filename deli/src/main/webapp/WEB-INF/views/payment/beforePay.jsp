@@ -78,16 +78,17 @@ body {
 			<input type="hidden" id="mail" name="mail" value="${MPO.mail}">
 			<input type="hidden" id="name" name="name" value="${MPO.name}">
 			<input type="hidden" id="myid" name="myid" value="${SID}">
-			<input type="hidden" id="addr" name="addr" value="${PO.pickup}">
+			<input type="hidden" id="addr" name="addr" value="<c:out value='${PO.pickup}'/>">
 			<input type="hidden" id="mymno" name="mymno" value="${MPO.mno}">
 			<input type="hidden" id="mymenu" name="mymenu" value="${PO.amname}">
 			<input type="hidden" id="amount" name="amount" value="${PO.mtprice}">
 			<input type="hidden" id="restno" name="restno" value="${PO.restno}">
 			<input type="hidden" id="minPrice" name="minPrice" value="${PO.minprice}">
 			<input type="hidden" id="Aprice" name="Aprice" value="${APRICE}">
-			<input type="hidden" id="token" name="token" >
+			<input type="hidden" id="paymentCsrf" name="csrf" value="<c:out value='${PAYMENT_CSRF}'/>">
+			<input type="hidden" id="iamportStoreId" value="<c:out value='${IAMPORT_STORE_ID}'/>">
 			<input type="hidden" id="imp_uid" name="imp_uid" >
-			<input type="hidden" id="merchant_uid" name="merchant_uid" >
+			<input type="hidden" id="merchant_uid" name="merchant_uid" value="<c:out value='${PAYMENT_MERCHANT_UID}'/>">
 			<input type="hidden" id="paym" name="paym" >
 		<div style="margin-top: 60px;">
 			<h1 class="mgb10 w3-border w3-light-grey pdAll10" style="margin-bottom: 5px;"><strong>Before Payment</strong></h1>
@@ -97,7 +98,7 @@ body {
 				<h4 class="w3-center w3-col mgl10">식당 이름 : <span id="rsname">${PO.rname}</span></h4><br><br>
 			</div>
 			<div class="w3-col w3-border-bottom " align="left">
-				<h4 class="w3-left w3-col mgl10">배달 장소 : <span id="addr">${PO.pickup}</span></h4>
+				<h4 class="w3-left w3-col mgl10">배달 장소 : <span id="addr"><c:out value='${PO.pickup}'/></span></h4>
 			</div>
 			<div class="w3-col w3-border-bottom " align="left" >
 				<h4 class="mgl10">${SID} 님이 선택하신 메뉴</h4>

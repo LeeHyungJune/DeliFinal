@@ -76,6 +76,20 @@ public class PayDao {
 		return sqlSession.selectOne("paSQL.selAbnoCnt", abno);
 	}
 	
+	public Integer findMenuPrice(int restaurantNo, String menuName) {
+        Map<String, Object> params = new HashMap<String, Object>();
+        params.put("rno", restaurantNo);
+        params.put("mname", menuName);
+        return sqlSession.selectOne("paSQL.findMenuPrice", params);
+    }
+
+    public String lockOwnedOrder(String merchantUid, int memberNo) {
+        Map<String, Object> params = new HashMap<String, Object>();
+        params.put("ono", merchantUid);
+        params.put("mno", memberNo);
+        return sqlSession.selectOne("paSQL.lockOwnedOrder", params);
+    }
+
 	//	ODT isshow N 처리 함수
 	public int delOdt(String ono) {
 		return sqlSession.update("paSQL.delOdt", ono);
